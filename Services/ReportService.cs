@@ -146,8 +146,8 @@ namespace SupermarketManagementSystem
             DateTime toExclusive = endDate.Date.AddDays(1);
 
             return _billRepository.GetByDateRange(from, toExclusive)
-                .Where(b => b.CreatedAt >= from && b.CreatedAt < toExclusive)
-                .ToList();
+            .Where(b => b.IsPaid && b.CreatedAt >= from && b.CreatedAt < toExclusive)
+            .ToList();
         }
 
         private static void ValidateDateRange(DateTime startDate, DateTime endDate)
