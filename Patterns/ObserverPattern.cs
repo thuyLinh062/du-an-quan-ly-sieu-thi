@@ -115,4 +115,21 @@ namespace SupermarketManagementSystem
             }
         }
     }
+
+        public class StockHistoryObserver : IStockObserver
+    {
+        private readonly List<string> _history = new List<string>();
+
+        public IReadOnlyList<string> History => _history.AsReadOnly();
+
+        public void OnStockChanged(StockChangedEvent stockEvent)
+        {
+            if (stockEvent == null)
+                throw new ArgumentNullException(nameof(stockEvent));
+
+            _history.Add(
+                $"{DateTime.Now:dd/MM/yyyy HH:mm} | {stockEvent.ProductId} | " +
+                $"{stockEvent.OldQuantity} -> {stockEvent.NewQuantity}");
+        }
+    }
 }
