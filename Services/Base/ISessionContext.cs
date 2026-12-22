@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SupermarketManagementSystem.Entities;
 
 namespace SupermarketManagementSystem
 {
@@ -12,6 +13,8 @@ namespace SupermarketManagementSystem
         bool CanSell { get; }
         bool CanManageInventory { get; }
 
+        void Initialize(Employee employee);
+        void Clear();
         void RequireManagement();
         void RequireSeller();
         void RequireInventoryAccess();
