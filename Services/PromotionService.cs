@@ -1,8 +1,5 @@
 using System;
 using System.Collections.Generic;
-using SupermarketManagementSystem.Entities;
-using SupermarketManagementSystem.Exceptions;
-using SupermarketManagementSystem.Repositories;
 
 namespace SupermarketManagementSystem.Services
 {
@@ -34,12 +31,21 @@ namespace SupermarketManagementSystem.Services
 
             ValidatePromotionData(promo);
 
-            if (_promotionRepository.GetById(promo.PromotionId.Trim()) != null)
-                throw new BusinessRuleException($"Mã khuyến mãi '{promo.PromotionId}' đã tồn tại.");
+            string normalizedId = promo.PromotionId.Trim().ToUpper();
+            if (_promotionRepository.GetById(normalizedId) != null)
+                throw new BusinessRuleException($"Mã khuyến mãi '{normalizedId}' đã tồn tại.");
 
-            promo.PromotionId = promo.PromotionId.Trim().ToUpper();
-            promo.Name = promo.Name.Trim();
-            return _promotionRepository.Insert(promo);
+            var newPromo = new Promotion(
+                normalizedId,
+                promo.Name.Trim(),
+                promo.DiscountPercent,
+                promo.MinOrderAmount,
+                promo.StartDate,
+                promo.EndDate,
+                promo.IsActive);
+
+            _promotionRepository.Add(newPromo);
+            return true;
         }
 
         /// <summary>
@@ -51,18 +57,22 @@ namespace SupermarketManagementSystem.Services
 
             ValidatePromotionData(promo);
 
-            Promotion existing = _promotionRepository.GetById(promo.PromotionId);
+            Promotion? existing = _promotionRepository.GetById(promo.PromotionId);
             if (existing == null)
                 throw new BusinessRuleException("Chương trình khuyến mãi không tồn tại.");
 
-            existing.Name = promo.Name.Trim();
-            existing.DiscountPercent = promo.DiscountPercent;
-            existing.MinOrderAmount = promo.MinOrderAmount;
-            existing.StartDate = promo.StartDate;
-            existing.EndDate = promo.EndDate;
-            existing.IsActive = promo.IsActive;
+            existing.Update(
+                promo.Name.Trim(),
+                promo.DiscountPercent,
+                promo.MinOrderAmount,
+                promo.StartDate,
+                promo.EndDate);
 
-            return _promotionRepository.Update(existing);
+            if (promo.IsActive) existing.Activate();
+            else existing.Deactivate();
+
+            _promotionRepository.Update(existing);
+            return true;
         }
 
         /// <summary>
@@ -93,7 +103,7 @@ namespace SupermarketManagementSystem.Services
             if (string.IsNullOrWhiteSpace(promoCode))
                 throw new BusinessRuleException("Vui lòng nhập mã khuyến mãi.");
 
-            Promotion promo = _promotionRepository.GetById(promoCode.Trim());
+            Promotion? promo = _promotionRepository.GetById(promoCode.Trim());
             if (promo == null)
                 throw new BusinessRuleException("Mã khuyến mãi không tồn tại.");
 
@@ -106,12 +116,15 @@ namespace SupermarketManagementSystem.Services
 
         private bool SetPromotionStatus(string promoId, bool isActive)
         {
-            Promotion promo = _promotionRepository.GetById(promoId);
+            Promotion? promo = _promotionRepository.GetById(promoId);
             if (promo == null)
                 throw new BusinessRuleException("Không tìm thấy chương trình khuyến mãi.");
 
-            promo.IsActive = isActive;
-            return _promotionRepository.Update(promo);
+            if (isActive) promo.Activate();
+            else promo.Deactivate();
+
+            _promotionRepository.Update(promo);
+            return true;
         }
 
         private void ValidatePromotionData(Promotion promo)
@@ -125,7 +138,6 @@ namespace SupermarketManagementSystem.Services
             if (promo.EndDate < promo.StartDate)
                 throw new BusinessRuleException("Ngày kết thúc không được nhỏ hơn ngày bắt đầu.");
 
-            // Hỗ trợ cả định dạng nhập 0.1 (10%) hoặc (0, 100] tùy quy ước Entity
             if (promo.DiscountPercent <= 0 || promo.DiscountPercent > 100)
                 throw new BusinessRuleException("Tỷ lệ giảm giá phải nằm trong khoảng (0, 100].");
 

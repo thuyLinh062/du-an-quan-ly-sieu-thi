@@ -1,11 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using SupermarketManagementSystem.DTOs;
-using SupermarketManagementSystem.Entities;
-using SupermarketManagementSystem.Enums;
-using SupermarketManagementSystem.Exceptions;
-using SupermarketManagementSystem.Repositories;
 
 namespace SupermarketManagementSystem.Services
 {
@@ -43,11 +38,11 @@ namespace SupermarketManagementSystem.Services
             if (qty <= 0)
                 throw new BusinessRuleException("Số lượng mua phải lớn hơn 0.");
 
-            Product product = _productRepository.GetById(prodId);
+            Product? product = _productRepository.GetById(prodId);
             if (product == null)
                 throw new BusinessRuleException("Sản phẩm không tồn tại.");
 
-            CartItem existingItem = cart.FirstOrDefault(x => x.Product.ProductId == prodId);
+            CartItem? existingItem = cart.FirstOrDefault(x => x.Product.ProductId == prodId);
             int totalRequestedQty = qty + (existingItem?.SelectedQuantity ?? 0);
 
             // BR05: Chỉ cho phép bán khi IsActive == true và StockQuantity >= totalRequestedQty
@@ -56,28 +51,23 @@ namespace SupermarketManagementSystem.Services
 
             if (existingItem != null)
             {
-                existingItem.SelectedQuantity = totalRequestedQty;
-                existingItem.Product = product;
+                existingItem.ChangeQuantity(totalRequestedQty);
             }
             else
             {
-                cart.Add(new CartItem
-                {
-                    Product = product,
-                    SelectedQuantity = qty
-                });
+                cart.Add(new CartItem(product, qty));
             }
         }
 
         /// <summary>
-        /// UC03: Xóa hoặc giảm bớt sản phẩm khỏi giỏ hàng
+        /// UC03: Xóa sản phẩm khỏi giỏ hàng
         /// </summary>
         public void RemoveItemFromCart(List<CartItem> cart, string prodId)
         {
             SessionContext.RequireSeller(); // BR12
 
             if (cart == null) return;
-            CartItem item = cart.FirstOrDefault(x => x.Product.ProductId == prodId);
+            CartItem? item = cart.FirstOrDefault(x => x.Product.ProductId == prodId);
             if (item != null)
             {
                 cart.Remove(item);
@@ -87,40 +77,22 @@ namespace SupermarketManagementSystem.Services
         /// <summary>
         /// UC03: Khởi tạo đối tượng hóa đơn nháp từ giỏ hàng hiện tại
         /// </summary>
-        public Bill BuildBill(List<CartItem> cart, string customerId = null)
+        public Bill BuildBill(List<CartItem> cart, string? customerId = null)
         {
             SessionContext.RequireSeller(); // BR12
 
             if (cart == null || cart.Count == 0)
                 throw new BusinessRuleException("Giỏ hàng đang trống, không thể lập hóa đơn.");
 
-            Bill bill = new Bill
-            {
-                CustomerId = string.IsNullOrWhiteSpace(customerId) ? null : customerId.Trim(),
-                EmployeeId = SessionContext.CurrentEmployee.Id,
-                Status = BillStatus.Pending,
-                CreatedAt = DateTime.Now,
-                Items = new List<BillItem>()
-            };
+            string empId = SessionContext.CurrentEmployee?.Id
+                ?? throw new PermissionDeniedException("Không xác định được nhân viên đang đăng nhập.");
 
-            decimal subTotal = 0;
+            Bill bill = new Bill(empId, customerId);
+
             foreach (CartItem item in cart)
             {
-                BillItem billItem = new BillItem
-                {
-                    ProductId = item.Product.ProductId,
-                    ProductName = item.Product.Name,
-                    Quantity = item.SelectedQuantity,
-                    UnitPrice = item.Product.SellingPrice
-                };
-                bill.AddItem(billItem);
-                subTotal += billItem.Quantity * billItem.UnitPrice;
+                bill.AddItem(item);
             }
-
-            bill.SubTotal = subTotal;
-            bill.DiscountAmount = 0;
-            bill.AppliedPoints = 0;
-            bill.FinalAmount = subTotal;
 
             return bill;
         }
@@ -128,7 +100,7 @@ namespace SupermarketManagementSystem.Services
         /// <summary>
         /// UC03, BR03 & BR04: Áp dụng mã khuyến mãi (tính trước) và điểm tích lũy (tính sau)
         /// </summary>
-        public Bill ApplyDiscountAndPoints(Bill bill, string promoCode, int usedPoints)
+        public Bill ApplyDiscountAndPoints(Bill bill, string? promoCode, int usedPoints)
         {
             SessionContext.RequireSeller(); // BR12
 
@@ -139,18 +111,17 @@ namespace SupermarketManagementSystem.Services
             if (bill.IsPaid)
                 throw new BusinessRuleException("Hóa đơn đã thanh toán là bất biến, không thể sửa đổi.");
 
-            bill.PromotionId = null;
-            bill.DiscountAmount = 0;
-            bill.AppliedPoints = 0;
+            bill.RemovePoints();
+            bill.RemovePromotion();
 
             // BR04: Áp dụng 1 mã khuyến mãi trước khi trừ điểm
             if (!string.IsNullOrWhiteSpace(promoCode))
             {
-                Promotion promo = _promotionRepository.GetById(promoCode.Trim());
+                Promotion? promo = _promotionRepository.GetById(promoCode.Trim());
                 if (promo == null || !promo.IsValid(bill.SubTotal, DateTime.Now))
                     throw new BusinessRuleException("Mã khuyến mãi không tồn tại, đã hết hạn hoặc chưa đạt giá trị đơn tối thiểu.");
 
-                bill.ApplyPromotion(promo);
+                bill.ApplyPromotion(promo, DateTime.Now);
             }
 
             // BR03: Quy đổi điểm tích lũy (1 điểm = 1.000 VNĐ)
@@ -159,16 +130,16 @@ namespace SupermarketManagementSystem.Services
                 if (string.IsNullOrWhiteSpace(bill.CustomerId))
                     throw new BusinessRuleException("Khách vãng lai không thể sử dụng điểm tích lũy.");
 
-                Customer customer = _customerRepository.GetById(bill.CustomerId);
+                Customer? customer = _customerRepository.GetById(bill.CustomerId);
                 if (customer == null)
                     throw new BusinessRuleException("Không tìm thấy thông tin khách hàng thành viên.");
 
-                // Kiểm tra UsedPoints <= ShoppingPoints và (UsedPoints * 1000) <= SubTotal
-                customer.RedeemPoints(usedPoints, bill.SubTotal);
+                if (usedPoints > customer.ShoppingPoints)
+                    throw new BusinessRuleException($"Số điểm sử dụng vượt quá điểm hiện có ({customer.ShoppingPoints}).");
+
                 bill.ApplyPoints(usedPoints);
             }
 
-            bill.CalculateFinalAmount();
             return bill;
         }
 
@@ -188,49 +159,51 @@ namespace SupermarketManagementSystem.Services
             if (payment == null || payment.AmountPaid < bill.FinalAmount)
                 throw new BusinessRuleException("Số tiền khách thanh toán không đủ.");
 
+            // Xác thực thanh toán qua Simple Factory Pattern
+            IPaymentProcessor processor = PaymentProcessorFactory.CreateProcessor(payment.PaymentMethod);
+            processor.ProcessPayment(bill, payment);
+
             // BR09: Thực thi toàn bộ quy trình trong 1 giao dịch nguyên tử ACID
-            return ExecuteInTransaction(() =>
+            Bill savedBill = ExecuteInTransaction(() =>
             {
                 // 1. Kiểm tra lại tồn kho thực tế tại thời điểm chốt đơn và trừ tồn (BR05)
                 foreach (BillItem item in bill.Items)
                 {
-                    Product product = _productRepository.GetById(item.ProductId);
+                    Product? product = _productRepository.GetById(item.ProductId);
                     if (product == null || !product.CanSell(item.Quantity))
                         throw new BusinessRuleException($"Sản phẩm '{item.ProductName}' không đủ tồn kho để thanh toán.");
 
                     product.DecreaseStock(item.Quantity);
-                    _productRepository.UpdateStock(product.ProductId, product.StockQuantity);
+                    _productRepository.Update(product);
                 }
 
-                // 2. Đánh dấu hóa đơn đã thanh toán bất biến (BR13) và lưu Bill + Payment
-                payment.BillId = bill.BillId;
-                payment.ChangeAmount = payment.AmountPaid - bill.FinalAmount;
-                payment.PaymentDate = DateTime.Now;
-
-                bill.MarkAsPaid();
+                // 2. Kiểm tra & lưu Bill (Status='Paid', IsPaid=1) + BillItem + Payment trước khi khóa BR13
+                bill.SetPaymentMethod(payment.PaymentMethod);
+                bill.Validate();
                 _billRepository.InsertBillAndPayment(bill, payment);
 
                 // 3. Xử lý trừ điểm đã dùng, cộng điểm mới & xét hạng cho khách thành viên (BR02, BR03, BR10)
                 if (!string.IsNullOrWhiteSpace(bill.CustomerId))
                 {
-                    Customer customer = _customerRepository.GetById(bill.CustomerId);
+                    Customer? customer = _customerRepository.GetById(bill.CustomerId);
                     if (customer != null)
                     {
                         if (bill.AppliedPoints > 0)
                         {
-                            customer.ShoppingPoints -= bill.AppliedPoints;
+                            customer.RedeemPoints(bill.AppliedPoints);
                         }
 
-                        customer.EarnPointsFromBill(bill.FinalAmount); // Cộng 1 điểm / 100.000đ
-                        customer.AddSpending(bill.FinalAmount);        // Cộng dồn TotalSpent
-                        customer.UpdateTier();                         // Xét hạng Standard/Silver/Gold/VIP
-
+                        customer.EarnPointsFromBill(bill.FinalAmount);
                         _customerRepository.Update(customer);
                     }
                 }
 
                 return bill;
             });
+
+            // Chỉ đánh dấu bất biến trên đối tượng Bill sau khi transaction đã Commit thành công (BR13)
+            savedBill.MarkAsPaid();
+            return savedBill;
         }
     }
 }

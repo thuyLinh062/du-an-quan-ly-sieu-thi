@@ -1,7 +1,4 @@
 using System;
-using SupermarketManagementSystem.Entities;
-using SupermarketManagementSystem.Exceptions;
-using SupermarketManagementSystem.Repositories;
 
 namespace SupermarketManagementSystem.Services
 {
