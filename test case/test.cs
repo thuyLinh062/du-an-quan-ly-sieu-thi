@@ -16,10 +16,25 @@ namespace SupermarketManagementSystem.Tests
         static int Main()
         {
             Console.OutputEncoding = Encoding.UTF8;
-            Console.WriteLine("===== CHẠY BỘ KIỂM THỬ ĐƠN VỊ - PHÂN HỆ 1 (UC01–UC04) =====\n");
 
-            var testInstance = new PhanHe1Tests();
-            var testMethods = typeof(PhanHe1Tests)
+            int fail1 = RunSuite("PHÂN HỆ 1 (UC01–UC04)", () => new PhanHe1Tests());
+            Console.WriteLine();
+            int fail2 = RunSuite("PHÂN HỆ 2 (UC05–UC07)", () => new PhanHe2Tests());
+
+            int totalFailed = fail1 + fail2;
+            Console.WriteLine("\n==========================================================");
+            WriteColored(
+                totalFailed == 0 ? "TỔNG KẾT CHUNG: TẤT CẢ ĐẠT" : $"TỔNG KẾT CHUNG: CÓ {totalFailed} LỖI",
+                totalFailed == 0 ? ConsoleColor.Green : ConsoleColor.Red);
+            return totalFailed == 0 ? 0 : 1;
+        }
+
+        private static int RunSuite(string title, Func<object> factory)
+        {
+            Console.WriteLine($"===== CHẠY BỘ KIỂM THỬ ĐƠN VỊ - {title} =====\n");
+
+            var testInstance = factory();
+            var testMethods = testInstance.GetType()
                 .GetMethods(BindingFlags.Public | BindingFlags.Instance)
                 .Where(m => m.GetCustomAttribute<FactAttribute>() != null)
                 .OrderBy(m => m.Name)
@@ -53,8 +68,8 @@ namespace SupermarketManagementSystem.Tests
 
             Console.WriteLine("\n----------------------------------------------------------");
             var summaryColor = failed == 0 ? ConsoleColor.Green : ConsoleColor.Yellow;
-            WriteColored($"Tổng kết: Đạt {passed}/{testMethods.Count} ca kiểm thử (Lỗi: {failed})", summaryColor);
-            return failed == 0 ? 0 : 1;
+            WriteColored($"Tổng kết {title}: Đạt {passed}/{testMethods.Count} ca kiểm thử (Lỗi: {failed})", summaryColor);
+            return failed;
         }
 
         private static void WriteColored(string text, ConsoleColor color)
@@ -95,6 +110,27 @@ namespace SupermarketManagementSystem.Tests
             if (obj == null) throw new InvalidOperationException(message);
         }
 
+        public static T Single<T>(IEnumerable<T> items, string message = "")
+        {
+            var list = items.ToList();
+            if (list.Count != 1)
+                throw new InvalidOperationException(
+                    $"{(string.IsNullOrEmpty(message) ? "" : message + " | ")}Mong đợi 1 phần tử, thực tế: {list.Count}");
+            return list[0];
+        }
+
+        public static void Empty<T>(IEnumerable<T> items, string message = "Mong đợi tập rỗng.")
+        {
+            if (items.Any()) throw new InvalidOperationException(message);
+        }
+
+        public static void Contains(string expectedSubstring, string actual, string message = "")
+        {
+            if (!actual.Contains(expectedSubstring, StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    $"{(string.IsNullOrEmpty(message) ? "" : message + " | ")}Không chứa '{expectedSubstring}' trong '{actual}'");
+        }
+
         public static TEx Throws<TEx>(Action action, string message = "") where TEx : Exception
         {
             try
@@ -116,6 +152,9 @@ namespace SupermarketManagementSystem.Tests
         }
     }
 
+    // ====================================================================
+    // PHÂN HỆ 1: UC01–UC04 (TC01–TC17)
+    // ====================================================================
     public class PhanHe1Tests
     {
         private static Employee MakeManager() => new(
@@ -153,10 +192,6 @@ namespace SupermarketManagementSystem.Tests
                 env.Session.Initialize(loggedInUser);
             return env;
         }
-
-        // ============================================================
-        // UC01 – ĐĂNG NHẬP & PHÂN QUYỀN (BR01)
-        // ============================================================
 
         [Fact]
         public void TC01_Login_ThongTinHopLe_ThanhCong()
@@ -202,10 +237,6 @@ namespace SupermarketManagementSystem.Tests
             Assert.Null(env.Session.CurrentUser, "Sau Logout phiên làm việc phải rỗng.");
         }
 
-        // ============================================================
-        // UC02 – QUẢN LÝ KHÁCH HÀNG (BR12)
-        // ============================================================
-
         [Fact]
         public void TC04_CreateCustomer_TrungSDT_BiTuChoi()
         {
@@ -216,7 +247,6 @@ namespace SupermarketManagementSystem.Tests
             Assert.Throws<BusinessRuleException>(() => env.CustomerService.CreateCustomer(duplicate));
             Assert.Equal(1, env.CustomerRepo.Count, "Không được lưu thêm khách hàng trùng SĐT.");
 
-            // Khách mới luôn khởi tạo 0 điểm, 0 chi tiêu, hạng Standard
             var valid = MakeCustomer("KH03", "0912345678", points: 99, totalSpent: 10_000_000m);
             Assert.True(env.CustomerService.CreateCustomer(valid));
             var saved = env.CustomerRepo.GetById("KH03");
@@ -236,17 +266,12 @@ namespace SupermarketManagementSystem.Tests
             Assert.Throws<PermissionDeniedException>(() => env.CustomerService.AdjustPoints("KH01", 10));
             Assert.Equal(50, kh.ShoppingPoints, "Thu ngân không được thay đổi điểm.");
 
-            // Quản lý điều chỉnh hợp lệ thì thành công; trừ quá điểm hiện có bị chặn
             env.Session.Initialize(MakeManager());
             Assert.True(env.CustomerService.AdjustPoints("KH01", 10));
             Assert.Equal(60, kh.ShoppingPoints);
             Assert.Throws<BusinessRuleException>(() => env.CustomerService.AdjustPoints("KH01", -100));
             Assert.Equal(60, kh.ShoppingPoints);
         }
-
-        // ============================================================
-        // UC03 – BÁN HÀNG POS, KM, ĐIỂM, FACTORY, ACID, BẤT BIẾN
-        // ============================================================
 
         [Fact]
         public void TC06_AddItemToCart_NgungBanHoacVuotTon_BiTuChoi()
@@ -261,7 +286,6 @@ namespace SupermarketManagementSystem.Tests
             Assert.Throws<BusinessRuleException>(() => env.SaleService.AddItemToCart(cart, "SP05", 6));
             Assert.Equal(0, cart.Count, "Giỏ hàng phải giữ nguyên rỗng.");
 
-            // Thêm 3 hợp lệ, sau đó thêm tiếp 3 (tổng 6 > tồn 5) phải bị từ chối
             env.SaleService.AddItemToCart(cart, "SP05", 3);
             Assert.Throws<BusinessRuleException>(() => env.SaleService.AddItemToCart(cart, "SP05", 3));
             Assert.Equal(3, cart[0].SelectedQuantity);
@@ -333,10 +357,9 @@ namespace SupermarketManagementSystem.Tests
             var bill = env.SaleService.BuildBill(cart, "KH01");
 
             Assert.Throws<ArgumentException>(() => bill.ApplyPoints(-5));
-            Assert.Throws<BusinessRuleException>(() => env.SaleService.ApplyDiscountAndPoints(bill, null, 60)); // vượt 50
-            Assert.Throws<InvalidOperationException>(() => env.SaleService.ApplyDiscountAndPoints(bill, null, 35)); // 35k > 30k
+            Assert.Throws<BusinessRuleException>(() => env.SaleService.ApplyDiscountAndPoints(bill, null, 60));
+            Assert.Throws<InvalidOperationException>(() => env.SaleService.ApplyDiscountAndPoints(bill, null, 35));
 
-            // Khách vãng lai dùng điểm -> bị từ chối
             var walkInBill = env.SaleService.BuildBill(cart, null);
             Assert.Throws<BusinessRuleException>(() => env.SaleService.ApplyDiscountAndPoints(walkInBill, null, 5));
 
@@ -352,7 +375,6 @@ namespace SupermarketManagementSystem.Tests
             env.ProductRepo.Seed(sp);
             env.CustomerRepo.Seed(kh);
 
-            // Khách thành viên
             var cart1 = new List<CartItem>();
             env.SaleService.AddItemToCart(cart1, "SP01", 1);
             var bill1 = env.SaleService.BuildBill(cart1, "KH01");
@@ -363,7 +385,6 @@ namespace SupermarketManagementSystem.Tests
             Assert.Equal(250_000m, kh.TotalSpent);
             Assert.Equal(9, sp.StockQuantity);
 
-            // Khách vãng lai
             var cart2 = new List<CartItem>();
             env.SaleService.AddItemToCart(cart2, "SP01", 1);
             var bill2 = env.SaleService.BuildBill(cart2, null);
@@ -407,20 +428,17 @@ namespace SupermarketManagementSystem.Tests
             var sp = MakeProduct("SP01", "Hàng 160k", 160_000m, 10);
             env.ProductRepo.Seed(sp);
 
-            // Cash thiếu tiền -> Payment chặn bằng ArgumentException
             var c1 = new List<CartItem>();
             env.SaleService.AddItemToCart(c1, "SP01", 1);
             var b1 = env.SaleService.BuildBill(c1, null);
             Assert.Throws<ArgumentException>(() =>
                 new Payment("PAY_SHORT", b1.BillId, 150_000m, b1.FinalAmount, PaymentType.Cash));
 
-            // Cash dư tiền -> tiền thừa 40.000
             var pCash = new Payment("PAY_CASH", b1.BillId, 200_000m, b1.FinalAmount, PaymentType.Cash);
             env.SaleService.Checkout(b1, pCash);
             Assert.Equal(40_000m, pCash.ChangeAmount);
             Assert.True(b1.IsPaid);
 
-            // QRTransfer lệch tiền -> QRPaymentProcessor ném BusinessRuleException; khớp tiền -> ChangeAmount 0
             var c2 = new List<CartItem>();
             env.SaleService.AddItemToCart(c2, "SP01", 1);
             var b2 = env.SaleService.BuildBill(c2, null);
@@ -430,7 +448,6 @@ namespace SupermarketManagementSystem.Tests
             env.SaleService.Checkout(b2, pQrDung);
             Assert.Equal(0m, pQrDung.ChangeAmount);
 
-            // Card lệch tiền -> CardPaymentProcessor ném BusinessRuleException; khớp tiền -> ChangeAmount 0
             var c3 = new List<CartItem>();
             env.SaleService.AddItemToCart(c3, "SP01", 1);
             var b3 = env.SaleService.BuildBill(c3, null);
@@ -463,8 +480,6 @@ namespace SupermarketManagementSystem.Tests
             Assert.False(bill.IsPaid, "Chỉ đánh dấu IsPaid sau khi Commit thành công.");
             Assert.Equal(10, kh.ShoppingPoints, "Điểm khách phải giữ nguyên sau Rollback.");
             Assert.Equal(100_000m, kh.TotalSpent, "TotalSpent phải giữ nguyên sau Rollback.");
-            // Ghi chú: FakeProductRepo lưu tham chiếu trực tiếp trong RAM nên không tự hoàn tác biến sp.StockQuantity;
-            // khi chạy với MySQL thật, Rollback() hoàn tác cả UPDATE bảng product.
         }
 
         [Fact]
@@ -490,16 +505,11 @@ namespace SupermarketManagementSystem.Tests
                 env.SaleService.Checkout(bill, new Payment("PAY_DUP", bill.BillId, 100_000m, bill.FinalAmount, PaymentType.Cash)));
         }
 
-        // ============================================================
-        // UC04 – KHUYẾN MÃI & PHÂN QUYỀN (BR04, BR12)
-        // ============================================================
-
         [Fact]
         public void TC15_Promotion_DuLieuSaiVaQuyenThuNgan()
         {
             var env = CreateEnv(MakeManager());
 
-            // Kiểm tra domain validation trong Promotion (EndDate < StartDate, DiscountPercent ngoài (0, 100])
             Assert.Throws<ArgumentException>(() =>
                 MakePromo("KMSAI1", 10, 100_000m, DateTime.Now.AddDays(5), DateTime.Now.AddDays(1)));
             Assert.Throws<ArgumentException>(() =>
@@ -507,7 +517,6 @@ namespace SupermarketManagementSystem.Tests
             Assert.Throws<ArgumentException>(() =>
                 MakePromo("KMSAI3", 150, 100_000m, DateTime.Now, DateTime.Now.AddDays(5)));
 
-            // Quản lý tạo hợp lệ, chặn trùng mã (không phân biệt hoa/thường), vô hiệu hóa thành công
             var validPromo = MakePromo("KM10", 10, 100_000m, DateTime.Now, DateTime.Now.AddDays(5));
             Assert.True(env.PromotionService.CreatePromotion(validPromo));
             var dupPromo = MakePromo("km10", 15, 100_000m, DateTime.Now, DateTime.Now.AddDays(5));
@@ -515,7 +524,6 @@ namespace SupermarketManagementSystem.Tests
             Assert.True(env.PromotionService.DeactivatePromotion("KM10"));
             Assert.False(env.PromotionRepo.GetById("KM10")!.IsActive);
 
-            // Thu ngân không được tạo/sửa/bật/tắt khuyến mãi
             env.Session.Initialize(MakeCashier());
             var cashPromo = MakePromo("KMTN", 10, 100_000m, DateTime.Now, DateTime.Now.AddDays(5));
             Assert.Throws<PermissionDeniedException>(() => env.PromotionService.CreatePromotion(cashPromo));
@@ -540,27 +548,282 @@ namespace SupermarketManagementSystem.Tests
             Assert.Throws<PermissionDeniedException>(() => env.SaleService.Checkout(bill, pay));
         }
 
-        // ============================================================
-        // DESIGN PATTERN – STRATEGY (Patterns/StrategyPattern.cs)
-        // ============================================================
-
         [Fact]
         public void TC17_Strategy_CappedPercentage_GioiHanTranGiamGia()
         {
             var promo = MakePromo("KM10", 10, 100_000m, DateTime.Now.AddDays(-1), DateTime.Now.AddDays(5));
 
             IPromotionDiscountStrategy capped = new CappedPercentageDiscountStrategy(maxDiscountAmount: 100_000m);
-            Assert.Equal(100_000m, capped.CalculateDiscount(1_500_000m, promo), "10% của 1.500.000 = 150.000 -> bị chặn trần 100.000.");
-            Assert.Equal(50_000m, capped.CalculateDiscount(500_000m, promo), "10% của 500.000 = 50.000 (< trần 100.000).");
+            Assert.Equal(100_000m, capped.CalculateDiscount(1_500_000m, promo));
+            Assert.Equal(50_000m, capped.CalculateDiscount(500_000m, promo));
 
             IPromotionDiscountStrategy pct = new PercentageDiscountStrategy();
-            Assert.Equal(20_000m, pct.CalculateDiscount(200_000m, promo), "10% của 200.000 = 20.000.");
+            Assert.Equal(20_000m, pct.CalculateDiscount(200_000m, promo));
         }
     }
 
-    // ================================================================
-    // Môi trường & Fake Repository in-memory khớp IRepository.cs & IUnitOfWork.cs
-    // ================================================================
+    // ====================================================================
+    // PHÂN HỆ 2: UC05–UC07 (TC01–TC11)
+    // ====================================================================
+    public class PhanHe2Tests
+    {
+        [Fact]
+        public void TC01_AddProduct_TrungBarcode_BiTuChoi()
+        {
+            var f = new Fixture();
+
+            Assert.Throws<BusinessRuleException>(() => f.Product.AddProduct(
+                "SP02", "893001", "Nước ngọt", 7000, 10000, 10, "Lon", "DM01", "NCC01"));
+
+            Assert.Single(f.Products.Items);
+        }
+
+        [Fact]
+        public void TC02_AddProduct_GiaBanThapHonGiaNhap_BiTuChoi()
+        {
+            var f = new Fixture();
+
+            Assert.Throws<BusinessRuleException>(() => f.Product.AddProduct(
+                "SP02", "893002", "Nước ngọt", 10000, 9000, 10, "Lon", "DM01", "NCC01"));
+
+            Assert.Single(f.Products.Items);
+        }
+
+        [Fact]
+        public void TC03_NhapKho_HopLe_TangTonVaCommit()
+        {
+            var f = new Fixture();
+
+            var receipt = f.Inventory.CreateStockReceipt("PN01", "NCC01",
+                new[] { new StockReceiptItemInput("SP01", 10, 7000) });
+
+            Assert.Equal(35, f.Sp01.StockQuantity);
+            Assert.Equal(70000m, receipt.TotalCost);
+            Assert.Single(f.Receipts.Items);
+            Assert.True(f.Uow.Committed);
+        }
+
+        [Fact]
+        public void TC04_NhapKho_TrungSanPham_Rollback()
+        {
+            var f = new Fixture();
+
+            Assert.Throws<BusinessRuleException>(() => f.Inventory.CreateStockReceipt("PN02", "NCC01",
+                new[]
+                {
+                    new StockReceiptItemInput("SP01", 5, 7000),
+                    new StockReceiptItemInput("SP01", 5, 7000)
+                }));
+
+            Assert.True(f.Uow.RolledBack);
+            Assert.False(f.Uow.Committed);
+            Assert.Empty(f.Receipts.Items);
+        }
+
+        [Fact]
+        public void TC05_NhapKho_GiaNhapMoi_CapNhatGiaVon()
+        {
+            var f = new Fixture();
+
+            f.Inventory.CreateStockReceipt("PN03", "NCC01",
+                new[] { new StockReceiptItemInput("SP01", 10, 8000) });
+
+            Assert.Equal(8000m, f.Sp01.ImportPrice);
+        }
+
+        [Fact]
+        public void TC06_DieuChinhKho_LamTonAm_BiTuChoi()
+        {
+            var f = new Fixture();
+
+            Assert.Throws<BusinessRuleException>(() => f.Inventory.AdjustStock(
+                "DC01", "SP01", -26, AdjustmentReason.Lost, "Thất thoát"));
+
+            Assert.Equal(25, f.Sp01.StockQuantity);
+            Assert.Empty(f.Adjustments.Items);
+            Assert.True(f.Uow.RolledBack);
+        }
+
+        [Fact]
+        public void TC07_DieuChinhKho_ThuNgan_BiTuChoi()
+        {
+            var f = new Fixture(EmployeeRole.Cashier);
+
+            Assert.Throws<PermissionDeniedException>(() => f.Inventory.AdjustStock(
+                "DC02", "SP01", -1, AdjustmentReason.Damaged, "Vỡ chai"));
+
+            Assert.Equal(25, f.Sp01.StockQuantity);
+        }
+
+        [Fact]
+        public void TC08_Observer_NhanDuocSuKienThayDoiTon()
+        {
+            var f = new Fixture();
+
+            f.Inventory.AdjustStock("DC03", "SP01", -10, AdjustmentReason.Damaged, "Vỡ chai");
+
+            var entry = Assert.Single(f.History.History);
+            Assert.Contains("25 -> 15", entry);
+            Assert.True(f.Sp01.IsLowStock());
+        }
+
+        [Fact]
+        public void TC09_HaQuyen_QuanLyCuoiCung_BiTuChoi()
+        {
+            var f = new Fixture();
+            var m = f.User;
+
+            Assert.Throws<BusinessRuleException>(() => f.Employee.UpdateEmployee(
+                m.Id, m.FullName, m.PhoneNumber, m.Address, m.Birthday, m.Gender,
+                m.Identification, EmployeeRole.Cashier, m.BaseSalary));
+
+            Assert.Equal(EmployeeRole.Manager, m.Role);
+        }
+
+        [Fact]
+        public void TC10_DoanhThu_ChiTinhHoaDonDaTra_GomNgayCuoi()
+        {
+            var f = new Fixture();
+            var end = new DateTime(2026, 12, 20);
+            f.Bills.Items.Add(NewBill(end.AddHours(23), paid: true));
+            f.Bills.Items.Add(NewBill(end.AddHours(10), paid: false));
+            f.Bills.Items.Add(NewBill(end.AddDays(1), paid: true));
+
+            var report = Assert.Single(f.Report.GetRevenueByDateRange(end, end));
+
+            Assert.Equal(1, report.TotalBills);
+            Assert.Equal(20000m, report.TotalRevenue);
+        }
+
+        private static Bill NewBill(DateTime at, bool paid)
+        {
+            var bill = new Bill("NV01", createdAt: at);
+            bill.LoadItem(new BillItem("SP01", "Nước suối", 2, 10000));
+            if (paid) bill.MarkAsPaid();
+            return bill;
+        }
+
+        [Fact]
+        public void TC11_NhapKho_HanSuDung_DuocLuu()
+        {
+            var receipt = new StockReceipt("PN04", "NCC01", "NV01");
+            var expiry = DateTime.Today.AddDays(10);
+
+            receipt.AddItem("SP01", 5, 7000, expiry);
+
+            Assert.Equal<DateTime?>(expiry, receipt.Details[0].ExpiryDate);
+        }
+
+        private sealed class Fixture
+        {
+            public Employee User;
+            public Product Sp01 = new Product("SP01", "893001", "Nước suối", 7000, 10000, 25, "Chai", "DM01", "NCC01");
+            public FakeProducts Products = new FakeProducts();
+            public FakeReceipts Receipts = new FakeReceipts();
+            public FakeAdjustments Adjustments = new FakeAdjustments();
+            public FakeBills Bills = new FakeBills();
+            public FakeUow Uow = new FakeUow();
+            public StockHistoryObserver History = new StockHistoryObserver();
+            public ProductService Product;
+            public InventoryService Inventory;
+            public EmployeeService Employee;
+            public ReportService Report;
+
+            public Fixture(EmployeeRole role = EmployeeRole.Manager)
+            {
+                User = new Employee("NV01", "Người dùng test", "0901234567", "Hà Nội",
+                    new DateTime(1995, 5, 15), GenderType.Male, "001095000001", role, 15000000);
+                var session = new AppSessionContext();
+                session.Initialize(User);
+
+                Products.Items.Add(Sp01);
+                var categories = new FakeCategories();
+                var suppliers = new FakeSuppliers();
+                var publisher = new StockChangePublisher();
+                publisher.Subscribe(History);
+
+                Product = new ProductService(session, Products, categories, suppliers);
+                Inventory = new InventoryService(session, Uow, Products, suppliers, Receipts, Adjustments, publisher);
+                Employee = new EmployeeService(session, new FakeEmployees(User));
+                Report = new ReportService(session, Bills, Products, categories);
+            }
+        }
+
+        private sealed class FakeProducts : IProductRepository
+        {
+            public List<Product> Items = new List<Product>();
+            public Product? GetById(string id) => Items.FirstOrDefault(p => p.ProductId == id);
+            public Product? GetByBarcode(string code) => Items.FirstOrDefault(p => p.Barcode == code);
+            public List<Product> GetAll() => Items.ToList();
+            public void Add(Product p) => Items.Add(p);
+            public void Update(Product p) { }
+        }
+
+        private sealed class FakeCategories : ICategoryRepository
+        {
+            private readonly Category _c = new Category("DM01", "Đồ uống");
+            public Category? GetById(string id) => id == _c.CategoryId ? _c : null;
+            public List<Category> GetAll() => new List<Category> { _c };
+            public void Add(Category c) { }
+            public void Update(Category c) { }
+        }
+
+        private sealed class FakeSuppliers : ISupplierRepository
+        {
+            private readonly Supplier _s = new Supplier("NCC01", "Công ty A", "0240000000", "A", "Hà Nội");
+            public Supplier? GetById(string id) => id == _s.SupplierId ? _s : null;
+            public List<Supplier> GetAll() => new List<Supplier> { _s };
+            public void Add(Supplier s) { }
+            public void Update(Supplier s) { }
+        }
+
+        private sealed class FakeReceipts : IStockReceiptRepository
+        {
+            public List<StockReceipt> Items = new List<StockReceipt>();
+            public void Add(StockReceipt r) => Items.Add(r);
+            public List<StockReceipt> GetAll() => Items;
+        }
+
+        private sealed class FakeAdjustments : IStockAdjustmentRepository
+        {
+            public List<StockAdjustment> Items = new List<StockAdjustment>();
+            public void Add(StockAdjustment a) => Items.Add(a);
+            public List<StockAdjustment> GetAll() => Items;
+        }
+
+        private sealed class FakeEmployees : IEmployeeRepository
+        {
+            private readonly List<Employee> _items;
+            public FakeEmployees(Employee e) => _items = new List<Employee> { e };
+            public Employee? GetById(string id) => _items.FirstOrDefault(e => e.Id == id);
+            public Employee? GetByIdentification(string v) => _items.FirstOrDefault(e => e.Identification == v);
+            public Employee? GetByPhoneNumber(string v) => _items.FirstOrDefault(e => e.PhoneNumber == v);
+            public List<Employee> GetAll() => _items.ToList();
+            public void Add(Employee e) => _items.Add(e);
+            public void Update(Employee e) { }
+        }
+
+        private sealed class FakeBills : IBillRepository
+        {
+            public List<Bill> Items = new List<Bill>();
+            public void InsertBillAndPayment(Bill b, Payment p) => Items.Add(b);
+            public List<Bill> GetByDateRange(DateTime from, DateTime to) => Items.ToList();
+            public List<Bill> GetAll() => Items.ToList();
+        }
+
+        private sealed class FakeUow : IUnitOfWork
+        {
+            public bool Committed, RolledBack;
+            public void BeginTransaction() { }
+            public void Commit() => Committed = true;
+            public void Rollback() => RolledBack = true;
+            public void Dispose() { }
+        }
+    }
+
+    // ====================================================================
+    // MÔI TRƯỜNG & FAKE REPOSITORY DÙNG CHO PHÂN HỆ 1
+    // ====================================================================
     internal sealed class TestEnv
     {
         public AppSessionContext Session { get; } = new();
@@ -602,20 +865,11 @@ namespace SupermarketManagementSystem.Tests
     {
         private readonly List<Employee> _items = new();
         public void Seed(params Employee[] emps) => _items.AddRange(emps);
-
-        public Employee? GetById(string employeeId) =>
-            _items.FirstOrDefault(e => e.Id == employeeId);
-
-        public Employee? GetByIdentification(string identification) =>
-            _items.FirstOrDefault(e => e.Identification == identification);
-
-        public Employee? GetByPhoneNumber(string phoneNumber) =>
-            _items.FirstOrDefault(e => e.PhoneNumber == phoneNumber);
-
+        public Employee? GetById(string employeeId) => _items.FirstOrDefault(e => e.Id == employeeId);
+        public Employee? GetByIdentification(string identification) => _items.FirstOrDefault(e => e.Identification == identification);
+        public Employee? GetByPhoneNumber(string phoneNumber) => _items.FirstOrDefault(e => e.PhoneNumber == phoneNumber);
         public List<Employee> GetAll() => _items.ToList();
-
         public void Add(Employee employee) => _items.Add(employee);
-
         public void Update(Employee employee)
         {
             int idx = _items.FindIndex(e => e.Id == employee.Id);
@@ -628,17 +882,10 @@ namespace SupermarketManagementSystem.Tests
         private readonly List<Customer> _items = new();
         public int Count => _items.Count;
         public void Seed(params Customer[] customers) => _items.AddRange(customers);
-
-        public Customer? GetById(string customerId) =>
-            _items.FirstOrDefault(c => c.Id == customerId);
-
-        public Customer? GetByPhoneNumber(string phoneNumber) =>
-            _items.FirstOrDefault(c => c.PhoneNumber == phoneNumber);
-
+        public Customer? GetById(string customerId) => _items.FirstOrDefault(c => c.Id == customerId);
+        public Customer? GetByPhoneNumber(string phoneNumber) => _items.FirstOrDefault(c => c.PhoneNumber == phoneNumber);
         public List<Customer> GetAll() => _items.ToList();
-
         public void Add(Customer customer) => _items.Add(customer);
-
         public void Update(Customer customer)
         {
             int idx = _items.FindIndex(c => c.Id == customer.Id);
@@ -650,17 +897,10 @@ namespace SupermarketManagementSystem.Tests
     {
         private readonly List<Product> _items = new();
         public void Seed(params Product[] products) => _items.AddRange(products);
-
-        public Product? GetById(string productId) =>
-            _items.FirstOrDefault(p => p.ProductId == productId);
-
-        public Product? GetByBarcode(string barcode) =>
-            _items.FirstOrDefault(p => p.Barcode == barcode);
-
+        public Product? GetById(string productId) => _items.FirstOrDefault(p => p.ProductId == productId);
+        public Product? GetByBarcode(string barcode) => _items.FirstOrDefault(p => p.Barcode == barcode);
         public List<Product> GetAll() => _items.ToList();
-
         public void Add(Product product) => _items.Add(product);
-
         public void Update(Product product)
         {
             int idx = _items.FindIndex(p => p.ProductId == product.ProductId);
@@ -672,14 +912,10 @@ namespace SupermarketManagementSystem.Tests
     {
         private readonly List<Promotion> _items = new();
         public void Seed(params Promotion[] promos) => _items.AddRange(promos);
-
         public Promotion? GetById(string promotionId) =>
             _items.FirstOrDefault(p => string.Equals(p.PromotionId, promotionId, StringComparison.OrdinalIgnoreCase));
-
         public List<Promotion> GetAll() => _items.ToList();
-
         public void Add(Promotion promotion) => _items.Add(promotion);
-
         public void Update(Promotion promotion)
         {
             int idx = _items.FindIndex(p => string.Equals(p.PromotionId, promotion.PromotionId, StringComparison.OrdinalIgnoreCase));
@@ -692,21 +928,16 @@ namespace SupermarketManagementSystem.Tests
         private readonly List<Bill> _items = new();
         private readonly List<Payment> _payments = new();
         public bool ThrowOnInsert { get; set; }
-
         public int Count => _items.Count;
         public IReadOnlyList<Payment> Payments => _payments;
-
         public void InsertBillAndPayment(Bill bill, Payment payment)
         {
-            if (ThrowOnInsert)
-                throw new InvalidOperationException("Giả lập lỗi DB khi lưu hóa đơn.");
+            if (ThrowOnInsert) throw new InvalidOperationException("Giả lập lỗi DB khi lưu hóa đơn.");
             _items.Add(bill);
             _payments.Add(payment);
         }
-
         public List<Bill> GetByDateRange(DateTime startDate, DateTime endDate) =>
             _items.Where(b => b.CreatedAt.Date >= startDate.Date && b.CreatedAt.Date <= endDate.Date).ToList();
-
         public List<Bill> GetAll() => _items.ToList();
     }
 }

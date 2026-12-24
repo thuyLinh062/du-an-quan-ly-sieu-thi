@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   
   <ItemGroup>
-    <Compile Remove="Tests\**;test case\**" />
+    <Compile Remove="test case\**" />
   </ItemGroup>
 
   <PropertyGroup>
