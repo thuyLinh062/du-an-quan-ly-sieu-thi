@@ -53,7 +53,24 @@ namespace SupermarketManagementSystem
 
     public interface IBillRepository
     {
+        void InsertBillAndPayment(Bill bill, Payment payment);
         List<Bill> GetByDateRange(DateTime startDate, DateTime endDate);
         List<Bill> GetAll();
+    }
+    public interface ICustomerRepository
+    {
+        Customer? GetById(string customerId);
+        Customer? GetByPhoneNumber(string phoneNumber);
+        List<Customer> GetAll();
+        void Add(Customer customer);
+        void Update(Customer customer);
+    }
+
+    public interface IPromotionRepository
+    {
+        Promotion? GetById(string promotionId);
+        List<Promotion> GetAll();
+        void Add(Promotion promotion);
+        void Update(Promotion promotion);
     }
 }

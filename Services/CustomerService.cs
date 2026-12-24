@@ -1,9 +1,5 @@
 using System;
 using System.Collections.Generic;
-using SupermarketManagementSystem.Entities;
-using SupermarketManagementSystem.Enums;
-using SupermarketManagementSystem.Exceptions;
-using SupermarketManagementSystem.Repositories;
 
 namespace SupermarketManagementSystem.Services
 {
@@ -20,14 +16,14 @@ namespace SupermarketManagementSystem.Services
         /// <summary>
         /// UC02: Tìm khách hàng thân thiết theo số điện thoại
         /// </summary>
-        public Customer FindByPhone(string phone)
+        public Customer? FindByPhone(string phone)
         {
             SessionContext.RequireSeller(); // BR12: Thu ngân hoặc Quản lý
 
             if (string.IsNullOrWhiteSpace(phone))
                 throw new BusinessRuleException("Vui lòng nhập số điện thoại cần tìm.");
 
-            return _customerRepository.GetByPhone(phone.Trim());
+            return _customerRepository.GetByPhoneNumber(phone.Trim());
         }
 
         /// <summary>
@@ -52,16 +48,21 @@ namespace SupermarketManagementSystem.Services
             if (string.IsNullOrWhiteSpace(customer.FullName) || string.IsNullOrWhiteSpace(customer.PhoneNumber))
                 throw new BusinessRuleException("Họ tên và số điện thoại khách hàng không được để trống.");
 
-            if (_customerRepository.CheckPhoneExists(customer.PhoneNumber.Trim()))
+            string normalizedPhone = customer.PhoneNumber.Trim();
+            if (_customerRepository.GetByPhoneNumber(normalizedPhone) != null)
                 throw new BusinessRuleException("Số điện thoại này đã được đăng ký cho khách hàng khác.");
 
-            // Khởi tạo giá trị mặc định cho thành viên mới
-            customer.PhoneNumber = customer.PhoneNumber.Trim();
-            customer.ShoppingPoints = 0;
-            customer.TotalSpent = 0;
-            customer.Tier = CustomerTier.Standard;
+            // Khởi tạo giá trị mặc định cho thành viên mới (ShoppingPoints = 0, TotalSpent = 0, Tier = Standard)
+            var newCustomer = new Customer(
+                customer.Id,
+                customer.FullName,
+                normalizedPhone,
+                customer.Address,
+                shoppingPoints: 0,
+                totalSpent: 0);
 
-            return _customerRepository.Insert(customer);
+            _customerRepository.Add(newCustomer);
+            return true;
         }
 
         /// <summary>
@@ -74,22 +75,24 @@ namespace SupermarketManagementSystem.Services
             if (customer == null || string.IsNullOrWhiteSpace(customer.Id))
                 throw new BusinessRuleException("Không xác định được khách hàng cần cập nhật.");
 
-            Customer existing = _customerRepository.GetById(customer.Id);
+            Customer? existing = _customerRepository.GetById(customer.Id);
             if (existing == null)
                 throw new BusinessRuleException("Khách hàng không tồn tại trong hệ thống.");
 
+            string newPhone = customer.PhoneNumber?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(newPhone))
+                throw new BusinessRuleException("Số điện thoại khách hàng không được để trống.");
+
             // Kiểm tra trùng SĐT nếu có thay đổi số điện thoại
-            if (!string.Equals(existing.PhoneNumber, customer.PhoneNumber?.Trim(), StringComparison.OrdinalIgnoreCase)
-                && _customerRepository.CheckPhoneExists(customer.PhoneNumber.Trim()))
+            if (!string.Equals(existing.PhoneNumber, newPhone, StringComparison.OrdinalIgnoreCase)
+                && _customerRepository.GetByPhoneNumber(newPhone) != null)
             {
                 throw new BusinessRuleException("Số điện thoại mới đã trùng với khách hàng khác.");
             }
 
-            existing.FullName = customer.FullName?.Trim();
-            existing.PhoneNumber = customer.PhoneNumber?.Trim();
-            existing.Address = customer.Address?.Trim();
-
-            return _customerRepository.Update(existing);
+            existing.UpdateInfo(customer.FullName, newPhone, customer.Address);
+            _customerRepository.Update(existing);
+            return true;
         }
 
         /// <summary>
@@ -103,15 +106,16 @@ namespace SupermarketManagementSystem.Services
             if (pointDelta == 0)
                 throw new BusinessRuleException("Số điểm điều chỉnh phải khác 0.");
 
-            Customer customer = _customerRepository.GetById(custId);
+            Customer? customer = _customerRepository.GetById(custId);
             if (customer == null)
                 throw new BusinessRuleException("Không tìm thấy khách hàng.");
 
-            if (customer.ShoppingPoints + pointDelta < 0)
+            if ((long)customer.ShoppingPoints + pointDelta < 0)
                 throw new BusinessRuleException("Số điểm tích lũy sau điều chỉnh không được nhỏ hơn 0.");
 
-            customer.ShoppingPoints += pointDelta;
-            return _customerRepository.Update(customer);
+            customer.AdjustPoints(pointDelta);
+            _customerRepository.Update(customer);
+            return true;
         }
     }
 }

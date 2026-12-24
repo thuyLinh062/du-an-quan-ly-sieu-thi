@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using SupermarketManagementSystem.Entities;
 
 namespace SupermarketManagementSystem
 {
@@ -8,6 +7,7 @@ namespace SupermarketManagementSystem
     public interface ISessionContext
     {
         Employee? CurrentUser { get; }
+        Employee? CurrentEmployee { get; }
         bool IsAuthenticated { get; }
         bool IsManagement { get; }
         bool CanSell { get; }

@@ -17,8 +17,7 @@ namespace SupermarketManagementSystem
             {
                 throw new BusinessRuleException("Số tiền mặt khách đưa không đủ để thanh toán hóa đơn.");
             }
-
-            payment.ChangeAmount = payment.AmountPaid - bill.FinalAmount;
+            // ChangeAmount đã được Payment tự tính khi khởi tạo (AmountPaid - FinalAmount)
         }
     }
 
@@ -31,8 +30,6 @@ namespace SupermarketManagementSystem
             {
                 throw new BusinessRuleException("Số tiền chuyển khoản QR phải khớp chính xác với tổng tiền hóa đơn.");
             }
-
-            payment.ChangeAmount = 0;
         }
     }
 
@@ -45,8 +42,6 @@ namespace SupermarketManagementSystem
             {
                 throw new BusinessRuleException("Số tiền thanh toán qua thẻ phải khớp chính xác với tổng tiền hóa đơn.");
             }
-
-            payment.ChangeAmount = 0;
         }
     }
 
@@ -59,8 +54,6 @@ namespace SupermarketManagementSystem
             {
                 throw new BusinessRuleException("Số tiền thanh toán qua Ví điện tử không khớp giá trị hóa đơn.");
             }
-
-            payment.ChangeAmount = 0;
         }
     }
 

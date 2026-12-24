@@ -5,6 +5,7 @@ namespace SupermarketManagementSystem
     public abstract class BaseService
     {
         protected readonly ISessionContext Session;
+        protected ISessionContext SessionContext => Session;
 
         protected BaseService(ISessionContext session)
         {
