@@ -19,7 +19,7 @@ namespace SupermarketManagementSystem
                     "Mã khuyến mãi không hợp lệ, đã hết hạn hoặc chưa đạt giá trị đơn hàng tối thiểu.");
             }
 
-            decimal discount = Math.Round(subTotal * (decimal)promotion.DiscountPercent, 0);
+            decimal discount = Math.Round(subTotal * (decimal)promotion.DiscountPercent / 100m, 0);
             return discount > subTotal ? subTotal : discount;
         }
     }
@@ -46,7 +46,7 @@ namespace SupermarketManagementSystem
                     "Mã khuyến mãi không hợp lệ, đã hết hạn hoặc chưa đạt giá trị đơn hàng tối thiểu.");
             }
 
-            decimal rawDiscount = Math.Round(subTotal * (decimal)promotion.DiscountPercent, 0);
+            decimal rawDiscount = Math.Round(subTotal * (decimal)promotion.DiscountPercent / 100m, 0);
             decimal cappedDiscount = rawDiscount > _maxDiscountAmount ? _maxDiscountAmount : rawDiscount;
             return cappedDiscount > subTotal ? subTotal : cappedDiscount;
         }
