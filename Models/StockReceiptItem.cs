@@ -24,6 +24,7 @@ namespace SupermarketManagementSystem
             Quantity = quantity;
             ImportUnitPrice = importUnitPrice;
             ReceiptItemId = receiptItemId;
+            ExpiryDate = expiryDate;
         }
 
         public void AssignId(int id)

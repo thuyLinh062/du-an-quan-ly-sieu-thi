@@ -105,11 +105,17 @@ namespace SupermarketManagementSystem
                     }
 
                     // Lưu số lượng tồn kho trước khi thay đổi
+                    if (item.ImportUnitPrice > product.SellingPrice)
+                        throw new BusinessRuleException(
+                            $"Giá nhập của '{product.Name}' cao hơn giá bán. Hãy cập nhật giá bán trước.");
+
+                    // Lưu số lượng tồn kho trước khi thay đổi
                     int oldQuantity = product.StockQuantity;
 
                     try
                     {
                         product.IncreaseStock(item.Quantity);
+                        product.UpdateImportPrice(item.ImportUnitPrice); // BR07
                     }
                     catch (ArgumentException ex)
                     {

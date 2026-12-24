@@ -37,7 +37,7 @@ namespace SupermarketManagementSystem
                 throw new InvalidOperationException($"Sản phẩm {cleanId} đã có trong phiếu nhập.");
             if (expiryDate.HasValue && expiryDate.Value.Date < ImportDate.Date)
             throw new ArgumentException("Hạn sử dụng không được trước ngày nhập.", nameof(expiryDate));
-            _details.Add(new StockReceiptItem(ReceiptId, cleanId, quantity, importUnitPrice));
+            _details.Add(new StockReceiptItem(ReceiptId, cleanId, quantity, importUnitPrice, expiryDate: expiryDate));
         }
 
         public void Validate()
